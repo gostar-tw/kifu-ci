@@ -9,7 +9,7 @@ on:
         default: 'site2.html'
 jobs:
   probe:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # ubuntu-latest 已換 26.04，Playwright 尚不支援
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
