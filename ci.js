@@ -89,6 +89,8 @@ async function collect() {
 async function dispatch() {
   const t = await api({ action: 'exPull', kind: 'talk', n: 10 });
   let n = 0;
+  /* 2026-12-29 「【2.0】」開頭的原則是老師在「講評 2.0」加的：只給 v2.0 的 brief，舊寫法的 brief 不放 */
+  const R2 = (t.rules || []).filter(x => String(x).indexOf('【2.0】') === 0).map(x => String(x).slice(5)), R1 = (t.rules || []).filter(x => String(x).indexOf('【2.0】') !== 0);
   for (const job of t.jobs) {
     const dir = path.join(W, 'talk', job.g); fs.mkdirSync(dir, { recursive: true });
     try {
@@ -114,12 +116,12 @@ async function dispatch() {
         let ok = false;
         try {
           const vd = path.join(W, 'v2'); fs.mkdirSync(vd, { recursive: true });
-          fs.writeFileSync(path.join(vd, job.g + '.json'), JSON.stringify({ g: job.g, size: A.size, mv: A.mv, col: A.col, setup: {}, side: A.side === 'w' ? 'w' : 'b', lv: job.game.lv, re: job.game.win ? '小朋友' + job.game.win : '' }));
+          fs.writeFileSync(path.join(vd, job.g + '.json'), JSON.stringify({ g: job.g, size: A.size, mv: A.mv, col: A.col, setup: {}, side: A.side === 'w' ? 'w' : 'b', lv: job.game.lv, re: job.game.win ? '小朋友' + job.game.win : '', rules2: R2 }));
           ok = true;
         } catch (e) { console.log('… v2.0 準備失敗，照舊流程：' + e.message); }
         if (ok) { console.log('→ 等重量版 KataGo（v2.0）'); n++; continue; }
       }
-      const r = await api({ action: 'exDrvPut', g: job.g, kind: job.kind, doc: brief(job, A, t.rules || [], talk) });
+      const r = await api({ action: 'exDrvPut', g: job.g, kind: job.kind, doc: brief(job, A, R1, talk) });
       console.log('→ 待講評', job.kind === 'fb' ? '回饋' : '新的'); n++;
     } catch (e) {
       console.log('✗ 講評準備失敗', e.message);
