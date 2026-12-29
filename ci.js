@@ -125,6 +125,11 @@ async function edits() {
   return n;
 }
 
+/* 2026-12-29 v2.0 的盤收到老師回饋：brief 不放舊寫法的原則，改放 v2.0 的說明＋老師在「講評 2.0」加的原則 */
+const isV2fb = job => job.kind === 'fb' && (job.fb || []).some(m => m.c && /v2\.0/.test(String(m.x || '')));
+const V2FB_RULES = ['這一盤是「講評 v2.0」（重量版 KataGo）收到老師回饋：照定時任務說明裡【v2.0 的盤收到老師回饋】那一段處理（先讀「資料_短碼」；老師問問題就在 reply 回答、講評不改；老師要求修改才改，只改老師指出的地方）。',
+  '維持 v2.0 的寫法：一手一段、起手＝迄手、跳到那一手減 1、參考圖用 KataGo 的手順、內文不寫座標（用參考圖編號和三角形記號）。舊寫法的「照階段分段」「👉 下次可以這樣想」都不適用。',
+  '下面「每一手」是輕量分析，只當參考；跟「資料_短碼」裡重量版 KataGo 的結果不一樣時，以重量版為準。'];
 let V1SENT = 0;   /* 這一輪真的放進「待講評」幾盤（要叫醒 Claude 的） */
 /* 2. 派講評 */
 async function dispatch() {
@@ -162,7 +167,7 @@ async function dispatch() {
         } catch (e) { console.log('… v2.0 準備失敗，照舊流程：' + e.message); }
         if (ok) { console.log('→ 等重量版 KataGo（v2.0）'); n++; continue; }
       }
-      const r = await api({ action: 'exDrvPut', g: job.g, kind: job.kind, doc: brief(job, A, R1, talk) });
+      const r = await api({ action: 'exDrvPut', g: job.g, kind: job.kind, doc: brief(job, A, isV2fb(job) ? V2FB_RULES.concat(R2) : R1, talk) });
       console.log('→ 待講評', job.kind === 'fb' ? '回饋' : '新的'); n++; V1SENT++;
     } catch (e) {
       console.log('✗ 講評準備失敗', e.message);
