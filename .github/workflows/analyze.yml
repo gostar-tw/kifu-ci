@@ -33,6 +33,8 @@ jobs:
         env:
           KIFU_URL: ${{ secrets.KIFU_URL }}
           KIFU_KEY: ${{ secrets.KIFU_KEY }}
+          CLAUDE_FIRE_URL: ${{ secrets.CLAUDE_FIRE_URL }}       # 叫醒寫講評的 Claude（沒設定就等它整點自己來）
+          CLAUDE_FIRE_TOKEN: ${{ secrets.CLAUDE_FIRE_TOKEN }}
           V2: '1'   # 講評 v2.0：新勾的 19 路 AI 對局交給 v2.yml（重量版 KataGo）；拿掉這行就回到舊流程
         run: node ci.js 40
       - name: 講評 v2.0 的盤面（不含名字）交給 v2.yml

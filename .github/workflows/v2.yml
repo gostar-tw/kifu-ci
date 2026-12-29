@@ -100,6 +100,8 @@ jobs:
         env:
           KIFU_URL: ${{ secrets.KIFU_URL }}
           KIFU_KEY: ${{ secrets.KIFU_KEY }}
+          CLAUDE_FIRE_URL: ${{ secrets.CLAUDE_FIRE_URL }}       # 叫醒寫講評的 Claude（沒設定就等它整點自己來）
+          CLAUDE_FIRE_TOKEN: ${{ secrets.CLAUDE_FIRE_TOKEN }}
         run: |
           mkdir -p out
           python3 v2/mkbrief.py jobs out briefs

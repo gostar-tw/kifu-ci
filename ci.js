@@ -5,6 +5,7 @@
    3. 自動分析：一盤一盤拿、跑 ana.js / build.py、交回，跑到時間到為止（剩下的下一輪）
    4. 再派一次講評（剛分析完、有人勾的） */
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const fire = require('./fire.js');
 const URL = process.env.KIFU_URL, KEY = process.env.KIFU_KEY, MIN = +(process.argv[2] || 40);
 if (!URL || !KEY) { console.error('少了 KIFU_URL 或 KIFU_KEY（GitHub → Settings → Secrets）'); process.exit(1); }
 const T_END = Date.now() + MIN * 60000, DIR = __dirname, W = path.join(DIR, 'work');
@@ -124,6 +125,7 @@ async function edits() {
   return n;
 }
 
+let V1SENT = 0;   /* 這一輪真的放進「待講評」幾盤（要叫醒 Claude 的） */
 /* 2. 派講評 */
 async function dispatch() {
   const t = await api({ action: 'exPull', kind: 'talk', n: 10 });
@@ -161,7 +163,7 @@ async function dispatch() {
         if (ok) { console.log('→ 等重量版 KataGo（v2.0）'); n++; continue; }
       }
       const r = await api({ action: 'exDrvPut', g: job.g, kind: job.kind, doc: brief(job, A, R1, talk) });
-      console.log('→ 待講評', job.kind === 'fb' ? '回饋' : '新的'); n++;
+      console.log('→ 待講評', job.kind === 'fb' ? '回饋' : '新的'); n++; V1SENT++;
     } catch (e) {
       console.log('✗ 講評準備失敗', e.message);
       await api({ action: 'exFail', kind: 'talk', g: job.g, msg: String(e.message).slice(0, 300) }).catch(() => {});
@@ -177,6 +179,8 @@ async function dispatch() {
   const got = await collect();
   const ed = await edits(); if (ed) console.log('=== 老師討論後的改稿：收了 ' + ed + ' 盤 ===');
   let sent = await dispatch();
+  /* 2026-12-29 有東西放進待講評（v2.0 新的盤還在等重量版 KataGo，由 v2.yml 自己叫）：馬上叫醒 Claude */
+  if (V1SENT) { await fire('待講評有 ' + V1SENT + ' 盤要寫'); V1SENT = 0; }
   let done = 0, fail = 0;
   while (Date.now() < T_END) {
     const p = await api({ action: 'exPull', kind: 'ana', n: 1 }); if (!p.jobs.length) break;
@@ -191,6 +195,7 @@ async function dispatch() {
     }
   }
   sent += await dispatch();
+  if (V1SENT) { await fire('待講評有 ' + V1SENT + ' 盤要寫'); V1SENT = 0; }
   const msg = '收回講評 ' + got + ' 盤｜自動分析完成 ' + done + ' 盤、失敗 ' + fail + ' 盤｜送進待講評 ' + sent + ' 盤';
   console.log('\n=== ' + msg + ' ===');
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### ' + msg + '\n');

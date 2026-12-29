@@ -1,6 +1,7 @@
 /* 講評 v2.0：重量版 KataGo 算好的 brief 放進 Drive「待講評」；沒算出來的回報失敗（管理介面會顯示「講評沒寫成」，老師可以再勾一次）
    node v2put.js jobs/ briefs/     （後台網址、工作鑰匙從環境變數 KIFU_URL、KIFU_KEY 拿；DRY=1 只印不送） */
 const fs = require('fs'), path = require('path');
+const fire = require('./fire.js');
 const [, , J, B] = process.argv, URL = process.env.KIFU_URL, KEY = process.env.KIFU_KEY, DRY = process.env.DRY === '1';
 if (!DRY && (!URL || !KEY)) { console.error('少了 KIFU_URL 或 KIFU_KEY'); process.exit(1); }
 async function api(b) {
@@ -23,6 +24,7 @@ async function api(b) {
       else { await api({ action: 'exFail', kind: 'talk', g, msg: '重量版 KataGo 沒算出來（v2.0），請再勾一次講評' }); console.log('✗ 沒算出來', g); bad++; }
     } catch (e) { console.log('✗ 交不出去', g, e.message); bad++; }
   }
+  if (ok && !DRY) await fire('待講評有 ' + ok + ' 盤 v2.0 講評要寫');
   const msg = '講評 v2.0：送進待講評 ' + ok + ' 盤、失敗 ' + bad + ' 盤';
   console.log('=== ' + msg + ' ===');
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### ' + msg + '\n');
