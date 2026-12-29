@@ -85,6 +85,45 @@ async function collect() {
   return n;
 }
 
+/* 1b. 收老師討論後的改稿（2026-12-29）
+   老師在公司 Claude 的對話裡討論完，Claude 把改好的 talk.json 放進 Drive「講評2.0討論」（檔名 改稿_短碼_13位數字.talk.json）。
+   這裡每一輪收一次：檢查格式 → 做成講評網頁 → 交回後台。只收 v2.0 的盤（後台會再擋一次）。
+   後台還沒有這個功能時（回 bad action）就安靜跳過，不影響其他步驟。 */
+function editCheck(T) {
+  if (!T || !Array.isArray(T.seg) || !T.seg.length) throw new Error('改稿沒有 seg');
+  if (T.seg.length > 10) throw new Error('改稿超過 10 段');
+  T.seg.forEach(s => {
+    if (!(Array.isArray(s) && s.length >= 4 && s.length <= 6 && Number.isInteger(s[0]) && s[0] >= 1 && s[1] === s[0] && typeof s[2] === 'string' && typeof s[3] === 'string' && s[3].length >= 10 &&
+      (s[4] == null || (Number.isInteger(s[4]) && s[4] >= 0)) && (s[5] == null || (Array.isArray(s[5]) && s[5].length <= 10 && s[5].every(x => /^[A-HJ-T](1[0-9]|[1-9])$/.test(x))))))
+      throw new Error('改稿格式不對（v2.0 要一手一段：起手＝迄手）：' + JSON.stringify(s).slice(0, 120));
+  });
+}
+async function edits() {
+  let d; try { d = await api({ action: 'exDrvEdits' }); } catch (e) { if (!/bad action/.test(String(e.message))) console.log('… 收改稿：' + e.message); return 0; }
+  let n = 0;
+  for (const it of d.items || []) {
+    const dir = path.join(W, 'edit', it.g); fs.mkdirSync(dir, { recursive: true });
+    let ok = false, msg = '';
+    try {
+      if (it.err) throw new Error(it.err);
+      let T; try { T = JSON.parse(it.talk); } catch (e) { throw new Error('改稿不是正確的 JSON：' + e.message); }
+      editCheck(T);
+      const g = await api({ action: 'exGet', g: it.g });
+      if (!g.ana) throw new Error('後台找不到分析檔');
+      const A = JSON.parse(g.ana), L = (A.mv || []).length;
+      T.seg.forEach(s => { if (s[0] > L || (s[4] != null && s[4] > L)) throw new Error('手數超過這盤的總手數：' + s[0]); });
+      const af = path.join(dir, 'ana.json'), hf = path.join(dir, 'page.html'), tf = path.join(dir, 'page-talk.json');
+      fs.writeFileSync(af, g.ana); fs.writeFileSync(tf, JSON.stringify({ seg: T.seg, one: T.one || '' }));
+      console.log(sh('python3', ['build.py', af, hf, tf]).trim());
+      const rp = '這篇是 v2.0 寫法（重量版 KataGo）。【老師在對話裡討論後修改】' + String(T.reply || '').replace(/^這篇是 v2\.0 寫法（重量版 KataGo）[。.]?/, '').slice(0, 3000);
+      await api({ action: 'exPut', kind: 'talk', g: it.g, html: fs.readFileSync(hf, 'utf8'), reply: rp, suggest: [], sum: String(T.sum || 'v2.0：老師討論後修改').slice(0, 400) });
+      console.log('✓ 改稿交回 1 盤'); n++; ok = true;
+    } catch (e) { msg = String(e.message).slice(0, 300); console.log('✗ 改稿沒收', msg); }
+    await api({ action: 'exDrvEditAck', id: it.id, ok: ok, msg: msg }).catch(e => console.log('改稿收尾失敗', e.message));
+  }
+  return n;
+}
+
 /* 2. 派講評 */
 async function dispatch() {
   const t = await api({ action: 'exPull', kind: 'talk', n: 10 });
@@ -136,6 +175,7 @@ async function dispatch() {
   if (kit.files && kit.files['tpl.html']) fs.writeFileSync(path.join(DIR, 'tpl.html'), kit.files['tpl.html']);
   else throw new Error('後台沒給網頁樣板 tpl.html');
   const got = await collect();
+  const ed = await edits(); if (ed) console.log('=== 老師討論後的改稿：收了 ' + ed + ' 盤 ===');
   let sent = await dispatch();
   let done = 0, fail = 0;
   while (Date.now() < T_END) {
