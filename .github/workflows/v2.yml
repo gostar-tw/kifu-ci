@@ -1,0 +1,106 @@
+# 講評 v2.0：「棋譜自動分析」每跑完一輪就來看一下，有新勾的 19 路 AI 對局才動。
+# 重量版 KataGo（程式在 gostar-tw/kifu-v2）算完，把 brief 放進 Drive「待講評」給 Claude 寫。
+name: 講評 v2.0（重量版 KataGo）
+on:
+  workflow_run:
+    workflows: ["棋譜自動分析"]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.p.outputs.list }}
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: v2-jobs
+          path: jobs
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - id: p
+        run: |
+          if ls jobs/*.json >/dev/null 2>&1; then
+            echo "list=$(python3 -c "import os,json,re;print(json.dumps(sorted(f[:-5] for f in os.listdir('jobs') if re.fullmatch(r'[A-Za-z0-9]{4,12}\.json', f))))")" >> "$GITHUB_OUTPUT"
+          else
+            echo "這一輪沒有要用 v2.0 講評的棋譜"
+          fi
+  heavy:
+    needs: plan
+    if: needs.plan.outputs.list != '' && needs.plan.outputs.list != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        g: ${{ fromJSON(needs.plan.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: gostar-tw/kifu-v2
+      - name: KataGo 與模型（有快取就不重抓）
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: kg
+          key: katago-1.16.0-eigenavx2-b18c384nbt-uec-v1
+      - name: 下載 KataGo 與模型
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p kg && cd kg
+          curl -sSL --retry 3 -o kg.zip https://github.com/lightvector/KataGo/releases/download/v1.16.0/katago-v1.16.0-eigenavx2-linux-x64.zip
+          curl -sSL --retry 3 -o model.bin.gz https://github.com/lightvector/KataGo/releases/download/v1.12.2/b18c384nbt-uec.bin.gz
+          echo "c5fe4ed5de37961dab70fa27a7cea76f96e34de559ba8f52cdca0255cb3a5218  kg.zip" | sha256sum -c -
+          echo "dd6a372c5496267347bd7c977b617f730f4d9198a2a075cc3d1a1047b4da5c4c  model.bin.gz" | sha256sum -c -
+          unzip -oq kg.zip katago && chmod +x katago && rm kg.zip
+      - uses: actions/download-artifact@v4
+        with:
+          name: v2-jobs
+          path: jobs
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: 跑重量版 KataGo
+        env:
+          KATAGO: ./kg/katago
+          MODEL: ./kg/model.bin.gz
+          G: ${{ matrix.g }}
+        run: GAME_FILE="jobs/$G.json" python3 run.py "$G"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v2-out-${{ matrix.g }}
+          path: out/*.json
+          retention-days: 7
+  put:
+    needs: [plan, heavy]
+    if: always() && needs.plan.outputs.list != '' && needs.plan.outputs.list != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: gostar-tw/kifu-v2
+          path: v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: v2-jobs
+          path: jobs
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: v2-out-*
+          path: out
+          merge-multiple: true
+      - name: 放進待講評
+        env:
+          KIFU_URL: ${{ secrets.KIFU_URL }}
+          KIFU_KEY: ${{ secrets.KIFU_KEY }}
+        run: |
+          mkdir -p out
+          python3 v2/mkbrief.py jobs out briefs
+          node v2put.js jobs briefs

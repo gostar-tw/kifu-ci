@@ -33,4 +33,12 @@ jobs:
         env:
           KIFU_URL: ${{ secrets.KIFU_URL }}
           KIFU_KEY: ${{ secrets.KIFU_KEY }}
+          V2: '1'   # 講評 v2.0：新勾的 19 路 AI 對局交給 v2.yml（重量版 KataGo）；拿掉這行就回到舊流程
         run: node ci.js 40
+      - name: 講評 v2.0 的盤面（不含名字）交給 v2.yml
+        if: always() && hashFiles('work/v2/*.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2-jobs
+          path: work/v2/
+          retention-days: 3

@@ -108,6 +108,17 @@ async function dispatch() {
       else { if (!job.game) throw new Error('找不到棋譜'); const r = await analyzeRetry(job, dir); A = JSON.parse(fs.readFileSync(r.af, 'utf8')); }
       let talk = null; const m = /<script id="exdata" type="application\/json">([\s\S]*?)<\/script>/.exec(g.html || '');
       if (m) { const d = JSON.parse(m[1].replace(/<\\\//g, '</')); if (d.talk) talk = d.talk; }
+      /* 2026-12-29 講評 v2.0：新勾的 19 路 AI 對局，先不放進待講評——把盤面（不含名字）留給 v2.yml，
+         重量版 KataGo 算完才由 v2put.js 放進待講評。這一段出任何錯，就照舊流程走。 */
+      if (process.env.V2 === '1' && job.kind === 'new' && job.game && job.game.ai && +A.size === 19 && !Object.keys(A.setup || {}).length && /^[A-Za-z0-9]{4,12}$/.test(job.g)) {
+        let ok = false;
+        try {
+          const vd = path.join(W, 'v2'); fs.mkdirSync(vd, { recursive: true });
+          fs.writeFileSync(path.join(vd, job.g + '.json'), JSON.stringify({ g: job.g, size: A.size, mv: A.mv, col: A.col, setup: {}, side: A.side === 'w' ? 'w' : 'b', lv: job.game.lv, re: job.game.win ? '小朋友' + job.game.win : '' }));
+          ok = true;
+        } catch (e) { console.log('… v2.0 準備失敗，照舊流程：' + e.message); }
+        if (ok) { console.log('→ 等重量版 KataGo（v2.0）'); n++; continue; }
+      }
       const r = await api({ action: 'exDrvPut', g: job.g, kind: job.kind, doc: brief(job, A, t.rules || [], talk) });
       console.log('→ 待講評', job.kind === 'fb' ? '回饋' : '新的'); n++;
     } catch (e) {
